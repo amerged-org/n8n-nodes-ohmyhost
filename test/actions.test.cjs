@@ -772,3 +772,130 @@ test("project dropdown pagination follows exact API cursors and detects repeated
     /repeating project pagination cursor/,
   );
 });
+
+test("database.executeSql posts mode, sql, transaction, max_rows, and optional params", async () => {
+  const ctx = context(
+    {
+      resource: "database",
+      operation: "executeSql",
+      projectId: PROJECT,
+      environment: "dev",
+      sqlMode: "read",
+      sql: "SELECT id FROM items WHERE kind = $1",
+      sqlParameters: '["note"]',
+      transaction: true,
+      maxRows: 50,
+    },
+    { environment: "dev", mode: "read", transaction: true, statements: [] },
+  );
+
+  await executeOperation(ctx, 0);
+
+  const call = ctx.calls.at(-1);
+  assert.equal(call.method, "POST");
+  assert.equal(pathOf(call), `${projectPath}/database/sql`);
+  assert.deepEqual(call.body, {
+    environment: "dev",
+    mode: "read",
+    sql: "SELECT id FROM items WHERE kind = $1",
+    transaction: true,
+    max_rows: 50,
+    params: ["note"],
+  });
+});
+
+test("database.executeSql omits empty params, supports admin without transaction, and rejects invalid inputs", async () => {
+  const ctx = context(
+    {
+      resource: "database",
+      operation: "executeSql",
+      projectId: PROJECT,
+      environment: "prod",
+      sqlMode: "admin",
+      sql: "CREATE INDEX CONCURRENTLY idx_items_kind ON items (kind);",
+      sqlParameters: "[]",
+      transaction: false,
+      maxRows: 200,
+    },
+    { environment: "prod", mode: "admin", transaction: false, statements: [] },
+  );
+
+  await executeOperation(ctx, 0);
+
+  const call = ctx.calls.at(-1);
+  assert.equal(Object.hasOwn(call.body, "params"), false);
+  assert.equal(call.body.mode, "admin");
+  assert.equal(call.body.transaction, false);
+
+  await assert.rejects(
+    executeOperation(
+      context({
+        resource: "database",
+        operation: "executeSql",
+        projectId: PROJECT,
+        environment: "dev",
+        sqlMode: "read",
+        sql: "SELECT 1",
+        sqlParameters: "[]",
+        transaction: false,
+        maxRows: 200,
+      }),
+      0,
+    ),
+    /Read mode requires transaction to be enabled/,
+  );
+
+  await assert.rejects(
+    executeOperation(
+      context({
+        resource: "database",
+        operation: "executeSql",
+        projectId: PROJECT,
+        environment: "dev",
+        sqlMode: "read",
+        sql: "x".repeat(262_145),
+        sqlParameters: "[]",
+        transaction: true,
+        maxRows: 200,
+      }),
+      0,
+    ),
+    /Invalid SQL/,
+  );
+
+  await assert.rejects(
+    executeOperation(
+      context({
+        resource: "database",
+        operation: "executeSql",
+        projectId: PROJECT,
+        environment: "dev",
+        sqlMode: "read",
+        sql: "€".repeat(100_000),
+        sqlParameters: "[]",
+        transaction: true,
+        maxRows: 200,
+      }),
+      0,
+    ),
+    /SQL exceeds 256 KiB/,
+  );
+
+  await assert.rejects(
+    executeOperation(
+      context({
+        resource: "database",
+        operation: "executeSql",
+        projectId: PROJECT,
+        environment: "dev",
+        sqlMode: "read",
+        sql: "SELECT 1",
+        sqlParameters: "[]",
+        transaction: true,
+        maxRows: 1001,
+      }),
+      0,
+    ),
+    /Max rows must be an integer from 1 to 1000/,
+  );
+});

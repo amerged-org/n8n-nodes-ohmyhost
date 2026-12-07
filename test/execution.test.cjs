@@ -135,3 +135,72 @@ test("the valid empty primary-key JSON default omits the optional API field", as
   };
   assert.equal((await executeOperation(ctx, 0)).created, true);
 });
+
+test("database.executeSql returns the API response and wraps SQL diagnostic errors safely", async () => {
+  const ctx = execution(
+    {
+      resource: "database",
+      operation: "executeSql",
+      projectId: project,
+      environment: "prod",
+      sqlMode: "write",
+      sql: "UPDATE items SET ok = true WHERE id = $1 RETURNING id",
+      sqlParameters: "[42]",
+      transaction: true,
+      maxRows: 100,
+    },
+    { environment: "prod", mode: "write", transaction: true, statements: [] },
+  );
+
+  let capturedBody;
+  ctx.helpers.httpRequestWithAuthentication = async (_credential, options) => {
+    capturedBody = options.body;
+    return {
+      body: {
+        environment: "prod",
+        mode: "write",
+        transaction: true,
+        statements: [{ index: 0, command: "UPDATE", row_count: 1, rows: [{ id: 42 }] }],
+      },
+      statusCode: 200,
+    };
+  };
+
+  const result = await executeOperation(ctx, 0);
+  assert.equal(capturedBody.environment, "prod");
+  assert.equal(capturedBody.mode, "write");
+  assert.deepEqual(capturedBody.params, [42]);
+  assert.equal(result.statements[0].command, "UPDATE");
+
+  const failing = execution({
+    resource: "database",
+    operation: "executeSql",
+    projectId: project,
+    environment: "dev",
+    sqlMode: "read",
+    sql: "SELECT * FROM missing_table",
+    sqlParameters: "[]",
+    transaction: true,
+    maxRows: 200,
+  });
+  failing.helpers.httpRequestWithAuthentication = async () => {
+    throw {
+      statusCode: 422,
+      response: {
+        body: {
+          title: "SQL execution failed",
+          detail: 'relation "missing_table" does not exist',
+          sql_diagnostic: {
+            sqlstate: "42P01",
+            statement_index: 0,
+            message: 'relation "missing_table" does not exist',
+          },
+        },
+      },
+    };
+  };
+  await assert.rejects(
+    executeOperation(failing, 0),
+    /relation "missing_table" does not exist/,
+  );
+});

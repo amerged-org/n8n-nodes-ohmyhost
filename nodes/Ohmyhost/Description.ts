@@ -84,6 +84,7 @@ export const properties: INodeProperties[] = [
     "database",
     [
       op("Create Table", "createTable", "Create a database table"),
+      op("Execute SQL", "executeSql", "Execute full PostgreSQL SQL (read, write, or admin)"),
       op("Execute SQL Write", "write", "Execute a SQL write"),
       op("Run Read-Only SQL", "query", "Run a read-only SQL query"),
     ],
@@ -267,6 +268,69 @@ export const properties: INodeProperties[] = [
     ["database"],
     ["query", "write"],
   ),
+  {
+    displayName: "SQL Mode",
+    name: "sqlMode",
+    type: "options",
+    required: true,
+    default: "read",
+    options: [
+      { name: "Admin (DDL / Schema Owner)", value: "admin" },
+      { name: "Read (Read-Only)", value: "read" },
+      { name: "Write (Runtime Role)", value: "write" },
+    ],
+    displayOptions: {
+      show: { resource: ["database"], operation: ["executeSql"] },
+    },
+    description:
+      "Execution role: read (read-only transaction), write (runtime role), or admin (migration/schema owner with automatic runtime grant sync)",
+  },
+  {
+    displayName: "SQL",
+    name: "sql",
+    type: "string",
+    default: "",
+    required: true,
+    typeOptions: { rows: 6 },
+    displayOptions: {
+      show: { resource: ["database"], operation: ["executeSql"] },
+    },
+    description:
+      "One or more PostgreSQL statements up to 256 KiB (DDL, DML, DO blocks, or queries); use $1, $2, etc. for single-statement parameters.",
+  },
+  {
+    displayName: "SQL Parameters",
+    name: "sqlParameters",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: { resource: ["database"], operation: ["executeSql"] },
+    },
+    description:
+      "Optional JSON array of up to 100 values for single-statement $1, $2, etc.; leave blank for multi-statement SQL",
+  },
+  {
+    displayName: "Transaction",
+    name: "transaction",
+    type: "boolean",
+    default: true,
+    displayOptions: {
+      show: { resource: ["database"], operation: ["executeSql"] },
+    },
+    description:
+      "Whether to run statements inside one explicit transaction (required for Read; turn off only for Write/Admin statements such as CREATE INDEX CONCURRENTLY)",
+  },
+  {
+    displayName: "Max Rows",
+    name: "maxRows",
+    type: "number",
+    default: 200,
+    typeOptions: { minValue: 1, maxValue: 1000 },
+    displayOptions: {
+      show: { resource: ["database"], operation: ["executeSql"] },
+    },
+    description: "Maximum rows returned per statement (1 to 1000)",
+  },
   {
     displayName: "Table",
     name: "table",

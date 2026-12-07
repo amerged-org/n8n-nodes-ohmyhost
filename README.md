@@ -31,7 +31,7 @@ Permissions, membership, database row-level security, project budgets, and appli
 | ---------------- | -------------------------------------------------- |
 | Project          | Get Many, Get, Get Status, Create                  |
 | Operation        | Get asynchronous operation status                  |
-| Database         | Run Read-Only SQL, Execute SQL Write, Create Table |
+| Database         | Run Read-Only SQL, Execute SQL Write, Execute SQL, Create Table |
 | Database Watch   | Get Many, Create or explicitly replace, Delete     |
 | Database Webhook | Get Many, Create, Test, Delete                     |
 | Database Export  | Request, Get status and optional download URL      |
@@ -46,7 +46,11 @@ Project and workspace selectors load real account data. Watch and webhook select
 
 Choose **Database → Run Read-Only SQL** for one SELECT/WITH statement. Use `$1`, `$2`, etc. for values, and provide a JSON parameters array. Reads accept up to 50 scalar JSON values and return one receipt item containing `rows`, `row_count`, and `truncated`; use n8n's Split Out node if each row should become an item.
 
-Choose **Execute SQL Write** for one INSERT, UPDATE, DELETE, or INSERT ... ON CONFLICT statement. Write parameters may contain JSON objects and arrays, within the API's depth/size limits. Schema changes use **Create Table**, which takes column definitions directly, for example:
+Choose **Execute SQL Write** for one INSERT, UPDATE, DELETE, or INSERT ... ON CONFLICT statement. Write parameters may contain JSON objects and arrays, within the API's depth/size limits.
+
+Choose **Execute SQL** (`POST /v1/projects/{project_id}/database/sql`) to run multi-statement PostgreSQL scripts on **Dev** or **Prod** independently in `read`, `write`, or `admin` mode (DDL, `CREATE INDEX CONCURRENTLY`, migrations, `DO $$ ... $$`, up to 100 `$1`/`$2` parameters, configurable transaction wrapper and per-statement `max_rows` up to 1,000). **Read** mode requires **Transaction** enabled; **Write** and **Admin** modes require owner permissions and can optionally run outside a transaction block.
+
+Schema changes can also use **Create Table**, which takes column definitions directly, for example:
 
 ```json
 [
@@ -113,6 +117,10 @@ Release through the repository's GitHub Actions workflow with npm provenance. n8
 - [n8n community nodes](https://docs.n8n.io/integrations/community-nodes/)
 
 ## Version history
+
+### 0.1.6
+
+- **Database → Execute SQL**: add multi-statement PostgreSQL execution (`POST /v1/projects/{project_id}/database/sql`) on **Dev** and **Prod** with `read`, `write`, and `admin` modes, optional `$1`/`$2` JSON parameters, transaction toggle, and `max_rows` limit.
 
 ### 0.1.5
 

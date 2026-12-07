@@ -184,6 +184,44 @@ export async function executeOperation(
         key(),
       );
     }
+    if (operation === "executeSql") {
+      const mode = p("sqlMode", "read");
+      if (!["read", "write", "admin"].includes(String(mode)))
+        throw new SafeError("Invalid SQL execution mode");
+      const sql = text(p("sql"), "SQL", 262144);
+      if (new TextEncoder().encode(sql).length > 262144)
+        throw new SafeError("SQL exceeds 256 KiB");
+      const transaction = p("transaction", true);
+      if (typeof transaction !== "boolean")
+        throw new SafeError("Invalid transaction flag");
+      if (mode === "read" && !transaction)
+        throw new SafeError("Read mode requires transaction to be enabled");
+      const maxRows = p("maxRows", 200);
+      if (
+        !Number.isInteger(maxRows) ||
+        Number(maxRows) < 1 ||
+        Number(maxRows) > 1000
+      )
+        throw new SafeError("Max rows must be an integer from 1 to 1000");
+      const body: JsonObject = {
+        environment: env(),
+        mode: String(mode),
+        sql,
+        transaction,
+        max_rows: Number(maxRows),
+      };
+      const rawParams = p("sqlParameters", "");
+      if (
+        rawParams !== "" &&
+        rawParams !== undefined &&
+        rawParams !== null &&
+        !(typeof rawParams === "string" && !rawParams.trim())
+      ) {
+        const params = jsonArray(rawParams, "parameters", 100, false);
+        if (params.length > 0) body.params = params;
+      }
+      return request(context, "POST", `${project()}/database/sql`, body);
+    }
   }
   if (resource === "watch") {
     if (operation === "getMany")
